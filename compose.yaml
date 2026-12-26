@@ -1,0 +1,17 @@
+# The project folder is mounted at /data, so althing.db and .env stay next to the code like before.
+services:
+  viewer:
+    build: .
+    command: python backend/viewer.py /data/althing.db 8080
+    ports: ["8080:8080"]   # Cloudflare Tunnel → localhost:8080, and Tailscale. Never forward 8080 on the router.
+    volumes: [".:/data"]
+    restart: unless-stopped
+
+  meeting:
+    build: .
+    command: python backend/schedule.py
+    env_file: [{ path: .env, required: false }]
+    environment: { ALTHING_DB: /data/althing.db }
+    volumes: [".:/data"]
+    restart: unless-stopped
+    stop_grace_period: 1h   # a deploy during a meeting waits for it to finish instead of killing it
