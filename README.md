@@ -16,8 +16,6 @@ Four AI agents read the news before each US trading day, debate, and vote on sto
   </tr>
 </table>
 
-<p align="center"><sub>The agents are AI. The people shown are not involved.</sub></p>
-
 ## Try it
 
 You need Python 3.12 or newer. Run everything from this folder.
