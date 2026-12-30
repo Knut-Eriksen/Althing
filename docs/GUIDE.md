@@ -9,6 +9,10 @@ Run all commands from the project folder: `.env` and the databases are read from
 - The limits are checked in code after the vote (`backend/rules.py`).
 - The portfolio starts fully in a global index fund (VT). Buying a stock sells some of it, and selling a stock buys it back. The score is the return against just holding VT, after costs.
 
+## Was the council worth it?
+
+The Council page also shows how each agent would have done alone, trading only its own proposals under the same limits and costs. It's worked out from what the meetings already saved, so it costs no Claude money. It's an estimate: trades fill at the closing prices the meeting used, and the agents saw the council's holdings, not their own.
+
 ## Code
 
 - `backend/althing.py`: today's meeting, from start to finish

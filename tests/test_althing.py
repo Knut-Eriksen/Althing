@@ -83,6 +83,25 @@ def test_viewer_scoring():
     assert history.excess(days, 6, "KO") is None             # under 5 days of history: not scored yet
 
 
+def test_solos_trade_each_agents_own_ideas():
+    from history import load_days, solos
+    from store import db, save_day, save_message
+    con = db(":memory:")
+    buy = {"view": "", "proposals": [{"action": "buy", "ticker": "CO_C", "size": 0.5, "reason": "", "news_ids": []}]}
+    # the index stands still and NVDA doubles after day 2. Day 1 has no prices, like the first live day.
+    for day, prices in (("1", {}), ("2", {"NVDA": 100, "VT": 50}), ("3", {"NVDA": 200, "VT": 50})):
+        if day == "2":
+            save_message(con, day, "opening", "Optimist", buy, (0, 0))
+            save_message(con, day, "opening", "Skeptic", {"view": "", "proposals": []}, (0, 0))
+        save_day(con, day, "", [], [], [], 1000, 1000, 0, "", {"VT": 1000}, prices)
+    lines = solos(con, load_days(con))
+    assert lines["Skeptic"] == [-0.1, -0.1, -0.1]        # only the cost of buying the index, like the benchmark
+    # 50% is cut to 20%: $200 of index sold and $200 of NVDA bought cost $0.40 more, then NVDA earns $200
+    assert lines["Optimist"] == [-0.1, -0.14, 19.86]
+    con.execute("UPDATE days SET prices = NULL")
+    assert solos(con, load_days(con)) == {}
+
+
 def t(action, ticker, size):
     return {"action": action, "ticker": ticker, "size": size, "reason": ""}
 

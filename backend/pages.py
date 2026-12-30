@@ -7,7 +7,7 @@ import json
 from html import escape as e
 from pathlib import Path
 
-from history import HORIZON, council_trades, excess, holdings_rows, live_day, load_days, real, returns, status_text
+from history import HORIZON, council_trades, excess, holdings_rows, live_day, load_days, real, returns, solos, status_text
 from rules import INDEX_ETF, WATCHLIST
 from store import cost_usd
 
@@ -20,6 +20,7 @@ ABOUT = {"Value": "Looks for good businesses at fair prices and is happy to wait
          "Skeptic": "Watches rates, politics and hype for what could go wrong.",
          "Chairman": "Runs the meeting, sums up and sizes trades. Can block anything that breaks a rule."}
 SEATS = ["Value", "Numbers", "Chairman", "Optimist", "Skeptic"]  # left to right around the table
+SOLO_COLORS = {"Value": "s3", "Numbers": "s4", "Optimist": "s5", "Skeptic": "s6"}
 NAV = [("/", "Overview"), ("/meetings", "Meetings"), ("/portfolio", "Portfolio"), ("/trades", "Trades"), ("/council", "Council")]
 WEB = Path(__file__).parent.parent / "web"
 FACES = WEB / "faces"
@@ -80,7 +81,7 @@ def overview(con):
                f"<p class=m>After costs, {days[0]['day']} to {days[-1]['day']} ({len(days)} trading days). "
                f"{n_trades} trade{'s' if n_trades != 1 else ''}, ${r['cost']:,.2f} counted costs.</p>"
                f"<a class=btn href='/day/{days[-1]['day']}'>▶ Watch the latest meeting</a></div>")
-    out.append(CHART.replace("__DATA__", json.dumps({k: r[k] for k in ("days", "a", "b")})))
+    out.append(chart(r["days"], [("Althing", "s1", r["a"]), ("Index (buy and hold)", "s2", r["b"])]))
     last = days[-1]
     holdings = holdings_rows(days)[:6]
     trades = council_trades(con, days)[:6]
@@ -174,8 +175,23 @@ def trades(con):
             f"<div class=card>{trades_table(rows)}</div></div>"), False
 
 
+def alone(con, days):
+    """The council against each agent on its own: did the debating and voting help?"""
+    lines = solos(con, days) if len(days) > 1 else {}
+    if not lines:
+        return "", {}
+    r = returns(con, days)
+    beaten = sum(r["a"][-1] > v[-1] for v in lines.values())
+    series = [("Althing", "s1", r["a"]), ("Index", "s2", r["b"])] + [(NAMES[a], SOLO_COLORS[a], lines[a]) for a in SOLO_COLORS if a in lines]
+    return (f"<div class=card><h2>Was the council worth it?</h2><p style='margin:0'>The council is at {pct(r['a'][-1])} and has done better than "
+            f"{beaten} of the {len(lines)} agents would have alone.</p><p class='m small'>Each agent's line trades its own proposals, "
+            "with no debate, vote or chairman, but the same limits and costs. It's an estimate: trades fill at the closing prices "
+            "the meeting used, and the agents saw the council's holdings, not their own.</p></div>" + chart(r["days"], series)), lines
+
+
 def council(con):
     days = load_days(con)
+    compare, lines = alone(con, days)
     index = {d["day"]: i for i, d in enumerate(days)}
     picks = {a: [] for a in NAMES}
     props = {a: 0 for a in NAMES}
@@ -206,12 +222,14 @@ def council(con):
                      ("Avg pick vs index", f"{sum(p) / len(p):+.1f}%" if p else "–"),
                      ("Votes yes", f"{sum(v == 'yes' for _, _, v in mine) / len(mine) * 100:.0f}%" if mine else "–"),
                      ("With the majority", f"{agree / len(mine) * 100:.0f}%" if mine else "–")]
+            if a in lines:
+                stats.insert(0, ("Alone, after costs", f"{lines[a][-1]:+.2f}%"))
         cards.append(f"<div class=card><div class=agent>{portrait(a, '--w:72px')}<div><h2 style='margin:0'>{e(NAMES[a])}</h2>"
                      f"<div class='m small'>{STYLES[a]}</div><p style='margin:6px 0 0'>{ABOUT[a]}</p></div></div>"
                      "<div class=stats>" + "".join(f"<div><span class='m small'>{k}</span><b>{v}</b></div>" for k, v in stats) + "</div></div>")
     return ("<div class=wrap><h1>The council</h1><p class=lead>Each agent's track record. A pick is any trade an agent "
             f"proposed, executed or not, judged by how the stock did against the index over the next {HORIZON} trading days "
-            "(sells count the other way round).</p><div class=grid>" + "".join(cards) + "</div></div>"), False
+            "(sells count the other way round).</p>" + compare + "<div class=grid>" + "".join(cards) + "</div></div>"), False
 
 
 # ---------- one meeting, replayed or live ----------
@@ -262,8 +280,14 @@ def stage(day):
             + SCRIPT.replace("__DAY__", json.dumps(day).replace("<", "\\u003c")).replace("__TICKERS__", json.dumps(WATCHLIST + ["INDEX"])))
 
 
-CHART = """<div class=card><div class=legend><span><i style="background:var(--s1)"></i>Althing</span>
-<span><i style="background:var(--s2)"></i>Index (buy and hold)</span><span class=m>total return after costs</span></div>
+def chart(days, series):
+    """series = [(name, CSS colour variable, % per day)], most important first."""
+    legend = "".join(f'<span><i style="background:var(--{c})"></i>{e(n)}</span>' for n, c, _ in series)
+    data = json.dumps({"days": days, "series": [{"n": n, "c": f"var(--{c})", "v": v} for n, c, v in series]}).replace("<", "\\u003c")
+    return CHART.replace("__LEGEND__", legend).replace("__DATA__", data)
+
+
+CHART = """<div class=card><div class=legend>__LEGEND__<span class=m>total return after costs</span></div>
 <div id=chart style="position:relative"><div id=tip hidden></div></div></div>
 <script>
 """ + (WEB / "chart.js").read_text(encoding="utf-8") + "</script>"

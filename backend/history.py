@@ -1,7 +1,7 @@
 """What the website reads from the database: days, returns, holdings and how trades did. Never writes."""
 import json
 
-from rules import COST_PER_TRADE, INDEX_ETF, WATCHLIST
+from rules import COST_PER_TRADE, INDEX_ETF, WATCHLIST, after_trades, apply_rules
 
 HORIZON = 20  # trading days used to judge whether a pick beat the index
 
@@ -38,6 +38,38 @@ def returns(con, days):
         out["a"].append(round((d["a"] - cum) / a0 * 100 - 100, 3))
         out["b"].append(round((d["b"] - bench_cost) / b0 * 100 - 100, 3))
     out["cost"] = cum
+    return out
+
+
+def solos(con, days):
+    """{agent: total return after costs per day} if each agent's own proposals had been traded without a debate, a vote
+    or a chairman. Same start, limits and costs as the council. {} for databases without prices.
+    An estimate: trades fill at the closes the meeting used, and the agents saw the council's holdings, not their own."""
+    if not any(d["prices"] for d in days):
+        return {}
+    proposals = {}
+    for day, agent, content in con.execute("SELECT day, agent, content FROM messages WHERE round='opening' ORDER BY rowid"):
+        proposals.setdefault(agent, {})[day] = json.loads(content)["proposals"]
+    start = days[0]["b"]
+    out = {}
+    for agent, by_day in proposals.items():
+        pos, cash, cost, last, line = {INDEX_ETF: start}, 0, start * COST_PER_TRADE, {}, []
+        for i, d in enumerate(days):
+            # ponytail: a stock split between two live meetings would look like a crash; adjust saved prices if one happens
+            for t in pos:
+                if t == INDEX_ETF:  # the benchmark holds only the index, and the first live day has no prices
+                    pos[t] *= d["b"] / days[i - 1]["b"] if i else 1
+                elif d["prices"].get(t):
+                    pos[t] *= d["prices"][t] / last[t]
+            last.update(d["prices"])
+            equity = cash + sum(pos.values())
+            trades = [{**p, "ticker": real(p["ticker"])} for p in by_day.get(d["day"], [])]
+            ok, _ = apply_rules([t for t in trades if last.get(t["ticker"])], equity, cash, pos)
+            cost += sum(t["notional"] for t in ok) * COST_PER_TRADE
+            cash += sum(t["notional"] if t["action"] == "sell" else -t["notional"] for t in ok)
+            pos = after_trades(pos, ok)
+            line.append(round((equity - cost) / start * 100 - 100, 3))
+        out[agent] = line
     return out
 
 
