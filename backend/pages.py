@@ -25,7 +25,7 @@ NAV = [("/", "Overview"), ("/meetings", "Meetings"), ("/portfolio", "Portfolio")
 WEB = Path(__file__).parent.parent / "web"
 FACES = WEB / "faces"
 TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml"}
-ICON_V = "1"  # bump when the icons change, so Cloudflare and browsers fetch the new ones
+ICON_V = "2"  # bump when the icons change, so Cloudflare and browsers fetch the new ones
 
 CSS = f"""<meta name=viewport content="width=device-width,initial-scale=1"><meta name=theme-color content="#0b1220">
 <link rel=icon href="/icon.svg?v={ICON_V}" type="image/svg+xml"><link rel=apple-touch-icon href="/apple-touch-icon.png?v={ICON_V}">

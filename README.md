@@ -1,4 +1,4 @@
-# Althing
+# <img src="docs/logo.png" width="36" alt="" align="top"> Althing
 
 Four AI agents read the news before each US trading day, debate, and vote on stock trades. They trade fake money, and are judged on whether they beat simply holding a global index fund.
 
